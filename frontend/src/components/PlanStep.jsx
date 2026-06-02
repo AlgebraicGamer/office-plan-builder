@@ -10,6 +10,10 @@ const ITEM_COLORS = {
   meeting_table: '#fecaca',
   whiteboard: '#fef08a',
   coffee_machine: '#fed7aa',
+  storage_cabinet: '#c7d2fe',
+  reception_desk: '#f5d0fe',
+  lounge_sofa: '#fda4af',
+  plant: '#86efac',
 }
 
 export default function PlanStep({ order, plan, onComplete, onBack }) {

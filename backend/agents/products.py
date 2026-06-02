@@ -204,6 +204,21 @@ _FALLBACK_CATALOGUE = {
     "coffee_machine": [
         ("BrewMaster 12-cup", 90, "Target", "https://example.com/brewmaster", 4.2, 3),
     ],
+    "storage_cabinet": [
+        ("SteelLine 4-Shelf Cabinet", 180, "Staples", "https://example.com/steelline", 4.3, 5),
+        ("StashAway Filing Cabinet", 130, "IKEA", "https://example.com/stashaway", 4.1, 6),
+    ],
+    "reception_desk": [
+        ("WelcomeDesk Reception Counter", 640, "Wayfair", "https://example.com/welcomedesk", 4.2, 12),
+    ],
+    "lounge_sofa": [
+        ("LoungeCo 3-Seat Sofa", 480, "IKEA", "https://example.com/loungeco", 4.4, 9),
+        ("CloudRest Loveseat", 320, "Amazon", "https://example.com/cloudrest", 4.2, 6),
+    ],
+    "plant": [
+        ("Faux Fiddle-Leaf Plant 5ft", 60, "Amazon", "https://example.com/fiddleleaf", 4.6, 3),
+        ("Snake Plant in Pot", 35, "Home Depot", "https://example.com/snakeplant", 4.5, 4),
+    ],
 }
 
 
