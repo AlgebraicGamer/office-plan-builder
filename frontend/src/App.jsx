@@ -66,6 +66,7 @@ export default function App() {
         {step === 2 && foundProducts && (
           <ProductsStep
             order={order}
+            shoppingList={plan.shopping_list}
             foundProducts={foundProducts}
             priorTotal={totalSpent}
             onComplete={(rcpt) => {

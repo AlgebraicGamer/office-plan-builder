@@ -2,9 +2,16 @@ import { useState, useMemo } from 'react'
 import { ChevronLeft, Loader2, AlertCircle, Star, Truck, Store, ExternalLink, CreditCard } from 'lucide-react'
 import { checkout } from '../utils/api'
 
-export default function ProductsStep({ order, foundProducts, priorTotal, onComplete, onBack }) {
+export default function ProductsStep({ order, shoppingList, foundProducts, priorTotal, onComplete, onBack }) {
   // Group the flat product list (Card 4) by the shopping-list item it's for.
   const groups = useMemo(() => groupByItem(foundProducts.products), [foundProducts])
+
+  // How many of each item to buy, from the Shopping List (Card 3). Defaults to 1.
+  const quantityFor = useMemo(() => {
+    const byItem = {}
+    for (const entry of shoppingList?.items ?? []) byItem[entry.item] = entry.quantity
+    return (item) => byItem[item] ?? 1
+  }, [shoppingList])
 
   // Pre-select the first (best-ranked) option for each item.
   const [chosen, setChosen] = useState(() => {
@@ -15,8 +22,9 @@ export default function ProductsStep({ order, foundProducts, priorTotal, onCompl
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(null)
 
+  // Grand total = chosen unit price × quantity, summed across every item.
   const chosenTotal = Object.entries(groups).reduce(
-    (sum, [item, options]) => sum + (options[chosen[item]]?.price || 0),
+    (sum, [item, options]) => sum + (options[chosen[item]]?.price || 0) * quantityFor(item),
     0
   )
 
@@ -43,9 +51,13 @@ export default function ProductsStep({ order, foundProducts, priorTotal, onCompl
         <p className="text-sm text-gray-500 mb-4">Pick one option for each item on your shopping list.</p>
 
         <div className="space-y-6">
-          {Object.entries(groups).map(([item, options]) => (
+          {Object.entries(groups).map(([item, options]) => {
+            const qty = quantityFor(item)
+            return (
             <div key={item}>
-              <h3 className="font-semibold text-gray-800 mb-2">{prettyName(item)}</h3>
+              <h3 className="font-semibold text-gray-800 mb-2">
+                {prettyName(item)} <span className="text-gray-400 font-normal">× {qty}</span>
+              </h3>
               <div className="grid gap-2">
                 {options.map((opt, idx) => (
                   <label
@@ -63,7 +75,12 @@ export default function ProductsStep({ order, foundProducts, priorTotal, onCompl
                     <div className="flex-1">
                       <div className="flex items-center justify-between gap-2">
                         <span className="font-medium text-gray-900">{opt.name}</span>
-                        <span className="font-bold text-gray-900">${opt.price.toLocaleString()}</span>
+                        <div className="text-right">
+                          <div className="font-bold text-gray-900">${(opt.price * qty).toLocaleString()}</div>
+                          {qty > 1 && (
+                            <div className="text-xs text-gray-400">${opt.price.toLocaleString()} × {qty}</div>
+                          )}
+                        </div>
                       </div>
                       <div className="flex flex-wrap items-center gap-3 text-xs text-gray-500 mt-1">
                         <span className="flex items-center gap-1"><Store size={13} /> {opt.store}</span>
@@ -88,7 +105,8 @@ export default function ProductsStep({ order, foundProducts, priorTotal, onCompl
                 ))}
               </div>
             </div>
-          ))}
+            )
+          })}
         </div>
 
         <div className="flex justify-between items-center mt-6 pt-4 border-t border-gray-100">
