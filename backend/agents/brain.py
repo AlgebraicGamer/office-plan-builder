@@ -248,14 +248,44 @@ _AMENITY_ORDER = [
 ]
 
 
-def _fallback_plan(order: Order) -> PlanResponse:
-    """A simple, deterministic arrangement used when Claude is unavailable.
+# Largest item footprint (a meeting table is the widest; a desk cluster is the
+# deepest). Grid cells are kept at least this big so neighbours never overlap.
+_MAX_ITEM_W = 6.0
+_MAX_ITEM_D = 4.0
 
-    The Shopping List comes from _intuitive_quantities (desks = people, amenities
-    read from the wishes). The Room Map then draws those same items: desks in
-    tidy rows from the top, then every amenity the wishes asked for flowing
-    left-to-right through the open space below — so changing the wishes changes
-    the picture, not just the counts.
+
+def _place_unit(kind: str, cx: float, cy: float, width: float, length: float, placed: List[PlacedItem]) -> None:
+    """Center one placement unit at (cx, cy), clamped inside the room.
+
+    A desk is placed as a small cluster — the desk with its monitor on top and a
+    chair tucked in front — so a "desk" stays one unit that never sits adjacent
+    to another desk. Every other item is a single rectangle.
+    """
+    def put(item: str, w: float, d: float, ix: float, iy: float) -> None:
+        ix = min(max(ix, 0.0), max(width - w, 0.0))
+        iy = min(max(iy, 0.0), max(length - d, 0.0))
+        placed.append(PlacedItem(item=item, x=round(ix, 1), y=round(iy, 1), width=w, depth=d))
+
+    if kind == "desk":
+        # Cluster bounding box: 5 wide x 4 deep (desk 2 + chair 2).
+        left, top = cx - 2.5, cy - 2.0
+        put("desk", 5.0, 2.0, left, top)
+        put("monitor", 2.0, 0.5, left + 1.5, top)
+        put("office_chair", 2.0, 2.0, left + 1.5, top + 2.0)
+    else:
+        w, d = _FOOTPRINTS[kind]
+        put(kind, w, d, cx - w / 2, cy - d / 2)
+
+
+def _fallback_plan(order: Order) -> PlanResponse:
+    """A deterministic layout used when Claude is unavailable.
+
+    Quantities come from _intuitive_quantities (desks = people, amenities from
+    the wishes). Every item is then spread evenly across the room on a uniform
+    grid — one item per cell — so furniture is distributed through the whole
+    space, no two desks sit next to each other, and desks never overlap meeting
+    tables. (Even distribution is the default; explicit wishes only change which
+    items and how many.)
     """
     width = order.room_width
     length = order.room_length
@@ -263,43 +293,29 @@ def _fallback_plan(order: Order) -> PlanResponse:
     quantities = _intuitive_quantities(order)
     qty = {q.item: q.quantity for q in quantities}
 
-    placed: List[PlacedItem] = []
-
-    # Desks (each with a chair tucked in front and a monitor) arranged in rows.
-    desk_w, desk_d = _FOOTPRINTS["desk"]
-    gap_x, gap_y = 1.0, 3.0  # space between desks and room for the chair/aisle
-    per_row = max(1, int((width + gap_x) // (desk_w + gap_x)))
-
-    desks_bottom = 1.0
-    for i in range(qty.get("desk", 0)):
-        row, col = divmod(i, per_row)
-        x = 1.0 + col * (desk_w + gap_x)
-        y = 1.0 + row * (desk_d + gap_y)
-        if y + desk_d > length:
-            break  # out of room to draw more; the Shopping List still counts them
-        placed.append(PlacedItem(item="desk", x=round(x, 1), y=round(y, 1), width=desk_w, depth=desk_d))
-        placed.append(
-            PlacedItem(item="office_chair", x=round(x + 1.5, 1), y=round(y + desk_d, 1), width=2.0, depth=2.0)
-        )
-        placed.append(PlacedItem(item="monitor", x=round(x + 1.5, 1), y=round(y, 1), width=2.0, depth=0.5))
-        desks_bottom = max(desks_bottom, y + desk_d + 2.0)  # include the chair
-
-    # Amenities flow left-to-right through the open space below the desks,
-    # wrapping to a new row when they reach the right wall.
-    x_cur = 1.0
-    y_cur = round(min(desks_bottom + 1.0, max(length - 4.0, 1.0)), 1)
-    row_h = 0.0
+    # One placement "unit" per item; a desk unit carries its chair + monitor.
+    units: List[str] = ["desk"] * qty.get("desk", 0)
     for item in _AMENITY_ORDER:
-        w, d = _FOOTPRINTS[item]
-        for _ in range(qty.get(item, 0)):
-            if x_cur + w > max(width - 1.0, 1.0 + w):
-                x_cur = 1.0
-                y_cur = round(y_cur + row_h + 1.0, 1)
-                row_h = 0.0
-            y_draw = round(min(y_cur, max(length - d, 0.0)), 1)
-            placed.append(PlacedItem(item=item, x=round(x_cur, 1), y=y_draw, width=w, depth=d))
-            x_cur += w + 1.0
-            row_h = max(row_h, d)
+        units += [item] * qty.get(item, 0)
+
+    placed: List[PlacedItem] = []
+    total = len(units)
+    if total:
+        # Choose a column count that both matches the room's aspect ratio and
+        # keeps every cell at least as large as the biggest item, so adjacent
+        # units (desks, meeting tables, …) can never overlap.
+        cols_cap = max(1, int(width // _MAX_ITEM_W))
+        cols = max(1, round(math.sqrt(total * width / max(length, 1.0))))
+        cols = min(cols, cols_cap, total)
+        rows = math.ceil(total / cols)
+        cell_w = width / cols
+        cell_h = length / rows
+
+        for k, kind in enumerate(units):
+            r, c = divmod(k, cols)
+            cx = (c + 0.5) * cell_w
+            cy = (r + 0.5) * cell_h
+            _place_unit(kind, cx, cy, width, length, placed)
 
     room_map = RoomMap(room_width=width, room_length=length, placed_items=placed)
     return PlanResponse(room_map=room_map, shopping_list=ShoppingList(items=quantities))
